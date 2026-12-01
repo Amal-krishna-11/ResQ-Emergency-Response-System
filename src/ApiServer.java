@@ -1,14 +1,40 @@
-
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.io.OutputStream;
 import java.io.IOException;
 
 public class ApiServer {
     public static void main(String[] args) throws IOException {
+        String portEnv = System.getenv("PORT");
+        int port = (portEnv != null && !portEnv.isEmpty())
+            ? Integer.parseInt(portEnv) : 8080;
+
         HttpServer server = HttpServer.create(
-            new InetSocketAddress(8080), 0);
+            new InetSocketAddress(port), 0);
+
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (!path.equals("/") && !path.equals("/ambulance-map.html")) {
+                byte[] notFound = "Not Found".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(404, notFound.length);
+                try (OutputStream output = exchange.getResponseBody()) {
+                    output.write(notFound);
+                }
+                return;
+            }
+
+            Path htmlPath = Path.of("web", "ambulance-map.html");
+            byte[] htmlBytes = Files.readAllBytes(htmlPath);
+            exchange.getResponseHeaders().set(
+                "Content-Type", "text/html; charset=UTF-8");
+            exchange.sendResponseHeaders(200, htmlBytes.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(htmlBytes);
+            }
+        });
 
         server.createContext("/api/health", exchange -> {
             exchange.getResponseHeaders().set(
@@ -50,9 +76,7 @@ public class ApiServer {
         server.start();
 
         System.out.println("==================================");
-        System.out.println(" RESQ JAVA BACKEND RUNNING");
-        System.out.println(" http://localhost:8080/api/health");
-        System.out.println(" Waiting for dashboard reports...");
+        System.out.println(" RESQ JAVA BACKEND RUNNING ON PORT " + port);
         System.out.println("==================================");
     }
 }
